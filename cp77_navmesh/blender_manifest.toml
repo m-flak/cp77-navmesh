@@ -1,0 +1,17 @@
+schema_version = "1.0.0"
+
+id = "cp77_navmesh"
+version = "0.1.0"
+name = "Cyberpunk 2077 Navmesh Import"
+tagline = "Imports game navmesh tiles and off-mesh links with raw flags"
+maintainer = "Matthew Kehrer"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+platforms = ["windows-x64"]
+
+[permissions]
+files = "Reads the game's archives and its Oodle DLL"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.zip"]
