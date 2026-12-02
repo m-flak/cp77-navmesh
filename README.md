@@ -49,9 +49,12 @@ python cp77_navmesh/core.py dump --game "T:\...\Cyberpunk 2077" --at X Y --radiu
     example `Jump`).
 - Poly `areaAndtype` keeps Detour's packing: area in the low 6 bits, type in the top 2.
   Types seen are 0 (ground), 1 (off-mesh) and **2 (not in stock Detour)**.
-- Areas seen on ground polys: 1, 3, 4, 5, 15, 16. Areas seen on off-mesh polys: 3, 10,
-  11, 12 (smart-object jumps), 14, 16, 17.
-- Poly flags seen: 3 on ground polys; 0, 2 or 3 on off-mesh polys; 4 on area 16.
+- Off-mesh poly area follows the link kind: 11 = Ladder, 12 = Jump (vaults), 14 = Elevator
+  (smart-object links). Plain links use 3, 10, 16 and 17.
+- Poly `flags` is a bitfield, and only bits 0-2 are ever set. Ground polys have bits 0+1,
+  except area 16, which has bit 2 only. Jump and Ladder links have no bits. Elevator links
+  have bit 1 only. Plain links mostly have bits 0+1.
+- Every shipped tile header has version 8, layer 0 and userId 0.
 
 Format groundwork:
 [alainachrest/cyberpunk-navmesh-framework](https://github.com/alainachrest/cyberpunk-navmesh-framework)
