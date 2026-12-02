@@ -37,6 +37,14 @@ Open the **CP77 Nav** sidebar tab, panel **Navmesh Authoring**:
    any other image (a screenshot, a floor plan) by centre, width in metres and
    rotation. Use Solid shading > Color: Texture to see it. *Show Tile Grid* draws the
    game's 32.4 m tile borders.
+
+   For an interior of your own, the best reference is its real geometry. Convert the
+   mod's `.streamingsector` files to JSON in WolvenKit, export the meshes they use,
+   then in Blender use File > Import > Cyberpunk StreamingSector (the
+   [Cyberpunk Blender IO Suite](https://github.com/WolvenKit/Cyberpunk-Blender-add-on))
+   and pick the project's `.cdmodproj`. Then draw on the floors with face/vertex
+   snapping. To check the two line up, also import the game's navmesh at the
+   doorway: the street tiles should sit on the imported pavement.
 2. **Draw.** *New Navmesh Floor* adds a plane at the cursor. Knife it, delete faces,
    extrude and move verts until it covers the walkable floor, kept about 0.3 m in from
    walls (the agent radius). Faces carry `area` / `flags` / `type`. The default is
