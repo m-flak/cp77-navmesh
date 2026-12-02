@@ -19,13 +19,35 @@ Decompression uses the game's own `bin\x64\oo2ext_7_win64.dll`, so this runs on 
 
 ## Install
 
-```
-blender --command extension build --source-dir cp77_navmesh
-```
-Then use Edit > Preferences > Get Extensions > Install from Disk with the zip, and set the
-game folder in the add-on's preferences. To import, use File > Import > Cyberpunk 2077
-Navmesh. X and Y default to the 3D cursor, because game coordinates and Blender
-coordinates are the same (z-up, metres).
+Requires Blender 4.2 or later (tested on 5.3), on Windows.
+
+1. Build the zip from the repo folder:
+   ```
+   cd T:\src\cp77-navmesh
+   "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --command extension build --source-dir cp77_navmesh
+   ```
+   This writes `cp77_navmesh-<version>.zip` (git-ignored).
+2. In Blender: Edit > Preferences > Get Extensions, then the ⌄ menu at the top right >
+   **Install from Disk…** and pick the zip.
+3. In Preferences > Add-ons, expand **Cyberpunk 2077 Navmesh** and set:
+   - **Game folder:** the Cyberpunk 2077 install, the folder that holds `bin` and
+     `archive`. Importing and the link check read from it.
+   - **Navmesh framework folder:** a local clone of
+     [cyberpunk-navmesh-framework](https://github.com/alainachrest/cyberpunk-navmesh-framework).
+     Export builds with it. Links need its `offmesh-link-writer` branch until that's
+     merged.
+
+Where things show up:
+- **File > Import > Cyberpunk 2077 Navmesh:** imports the game's navmesh around the 3D
+  cursor. X and Y default to the cursor, because game coordinates and Blender
+  coordinates are the same (z-up, metres).
+- **N sidebar > CP77 Nav tab:** the metadata panel for imported navmesh, and
+  **Navmesh Authoring** (see below).
+
+To update, rebuild the zip, install it over the old one and restart Blender.
+
+Save the .blend before exporting: export refuses an unsaved file, and the mod name
+defaults to the .blend's file name.
 
 ## Drawing your own navmesh
 
