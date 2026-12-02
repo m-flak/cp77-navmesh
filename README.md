@@ -42,9 +42,10 @@ Open the **CP77 Nav** sidebar tab, panel **Navmesh Authoring**:
    mod's `.streamingsector` files to JSON in WolvenKit, export the meshes they use,
    then in Blender use File > Import > Cyberpunk StreamingSector (the
    [Cyberpunk Blender IO Suite](https://github.com/WolvenKit/Cyberpunk-Blender-add-on))
-   and pick the project's `.cdmodproj`. Then draw on the floors with face/vertex
-   snapping. To check the two line up, also import the game's navmesh at the
-   doorway: the street tiles should sit on the imported pavement.
+   and pick the project's `.cdmodproj`. It places every node at its world position
+   (metres, z up), the same space as this add-on, so draw straight on the floors with
+   face/vertex snapping. Importing the game's navmesh at the doorway is a quick sanity
+   check: the street tiles should sit on the imported pavement.
 2. **Draw.** *New Navmesh Floor* adds a plane at the cursor. Knife it, delete faces,
    extrude and move verts until it covers the walkable floor, kept about 0.3 m in from
    walls (the agent radius). Faces carry `area` / `flags` / `type`. The default is
