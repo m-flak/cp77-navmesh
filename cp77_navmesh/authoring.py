@@ -155,12 +155,19 @@ def game_tris_lookup(core, game, radius=4.0):
     return lookup
 
 
+def safe_name(mod_name):
+    """The export name as used in node refs ($/<name>/#...) and depot paths
+    (mod\\<name>\\navmesh\\...). It namespaces every ID the export makes, so two
+    exports must never share one."""
+    return "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in mod_name.lower()) or "navmesh"
+
+
 def build_mod(tris, links, mod_name, out_dir, framework_dir, layer=1, game_tris=None, log=print):
     """Builds the mod. game_tris: optional p -> game triangles near p, to check that
     link ends land on the game's navmesh. Returns a report dict; raises ValueError
     on blocking problems."""
     detour, navmod, rdar = load_framework(framework_dir)
-    safe = "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in mod_name.lower()) or "navmesh"
+    safe = safe_name(mod_name)
     mod_dir = "mod\\%s\\navmesh" % safe
     warnings = []
 

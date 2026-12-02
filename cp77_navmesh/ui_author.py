@@ -303,6 +303,28 @@ def collect(context):
     return tris, links
 
 
+def _registry_path():
+    return os.path.join(bpy.utils.user_resource("CONFIG", path="cp77_navmesh", create=True), "export_names.json")
+
+
+def claim_name(safe, blend):
+    """Each export name (which namespaces the node refs, link userIds and depot
+    paths) belongs to one .blend. Returns the other .blend if the name is taken."""
+    path = _registry_path()
+    try:
+        with open(path) as fh:
+            reg = json.load(fh)
+    except (OSError, ValueError):
+        reg = {}
+    owner = reg.get(safe)
+    if owner and os.path.normcase(owner) != os.path.normcase(blend) and os.path.isfile(owner):
+        return owner
+    reg[safe] = blend
+    with open(path, "w") as fh:
+        json.dump(reg, fh, indent=1, sort_keys=True)
+    return None
+
+
 class CP77NAV_OT_export(bpy.types.Operator):
     bl_idname = "cp77nav.export_navmesh"
     bl_label = "Export Navmesh Mod"
@@ -324,6 +346,15 @@ class CP77NAV_OT_export(bpy.types.Operator):
         prefs = _prefs(context)
         if not prefs.framework_dir:
             self.report({"ERROR"}, "Set the navmesh framework folder in the add-on preferences")
+            return {"CANCELLED"}
+        if not bpy.data.filepath:
+            self.report({"ERROR"}, "Save the .blend first: the export name is tied to it, so it can't clash with another export")
+            return {"CANCELLED"}
+        safe = authoring.safe_name(self.mod_name)
+        owner = claim_name(safe, bpy.path.abspath(bpy.data.filepath))
+        if owner:
+            self.report({"ERROR"}, "Export name '%s' already belongs to %s. Its node refs, link IDs and depot paths "
+                                   "would clash: pick another name" % (safe, owner))
             return {"CANCELLED"}
         tris, links = collect(context)
         game_tris = None

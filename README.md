@@ -62,6 +62,14 @@ Open the **CP77 Nav** sidebar tab, panel **Navmesh Authoring**:
    `<mod>.archive.xl` (copy both to `archive\pc\mod`). A report goes to the text
    block `cp77nav export report`.
 
+   The mod name namespaces everything the export makes: node refs
+   (`$/<mod>/#navmesh_link_<n>`, hashed to the links' userIds) and depot paths
+   (`mod\<mod>\navmesh\...`). Two exports sharing a name would replace each other's
+   sector in game, so each name belongs to one saved .blend (kept in the add-on's
+   config folder), and exporting another .blend under a taken name is refused.
+   Everything visible in the scene exports together, so several interiors can share
+   one .blend and one mod.
+
 Building uses a local clone of
 [cyberpunk-navmesh-framework](https://github.com/alainachrest/cyberpunk-navmesh-framework),
 set in the add-on preferences. Links need its `add_offmesh()`, which is on the
