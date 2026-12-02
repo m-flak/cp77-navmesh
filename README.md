@@ -52,7 +52,7 @@ python cp77_navmesh/core.py dump --game "T:\...\Cyberpunk 2077" --at X Y --radiu
 - Off-mesh poly area follows the link kind: 11 = Ladder, 12 = Jump (vaults), 14 = Elevator
   (smart-object links). Plain links use 3, 10, 16 and 17.
 - Poly `flags` is a bitfield, and only bits 0-2 are ever set. Ground polys have bits 0+1,
-  except area 16, which has bit 2 only. Jump and Ladder links have no bits. Elevator links
+  except area 2 (bit 1 only) and area 16 (bit 2 only). Jump and Ladder links have no bits. Elevator links
   have bit 1 only. Plain links mostly have bits 0+1.
 - Every shipped tile header has version 8, layer 0 and userId 0.
 

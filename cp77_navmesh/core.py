@@ -103,7 +103,8 @@ class Game:
         self.dir = game_dir
         self.oodle = Oodle(game_dir)
         self.archives = []
-        for sub in ("content", "ep1"):
+        # ep1 first: its files override the base game's (e.g. blocksll.streamingblock)
+        for sub in ("ep1", "content"):
             for p in sorted(glob.glob(os.path.join(game_dir, "archive", "pc", sub, "*.archive"))):
                 self.archives.append(Archive(p))
         if not self.archives:
@@ -145,11 +146,11 @@ class CR2W:
 
         self.names = [s(struct.unpack_from("<I", data, tabs[1][0] + 8 * i)[0]) for i in range(tabs[1][1])]
         self.imports = [s(struct.unpack_from("<I", data, tabs[2][0] + 8 * i)[0]) for i in range(tabs[2][1])]
-        self.exports = []   # (class name, {prop: (type, raw)})
+        self.exports = []   # (class name, {prop: (type, raw)}, trailing bytes)
         for i in range(tabs[4][1]):
-            ci, _fl, _par, _size, off, _t, _c = struct.unpack_from("<HHIIIiI", data, tabs[4][0] + 24 * i)
-            props, _ = self._props(data, off)
-            self.exports.append((self.names[ci], props))
+            ci, _fl, _par, size, off, _t, _c = struct.unpack_from("<HHIIIiI", data, tabs[4][0] + 24 * i)
+            props, end = self._props(data, off)
+            self.exports.append((self.names[ci], props, data[end:off + size]))
         self.buffers = buffers
 
     def _props(self, data, off):
@@ -210,7 +211,7 @@ class CR2W:
         return out
 
     def export(self, handle):
-        cls, props = self.exports[handle - 1]
+        cls, props = self.exports[handle - 1][:2]
         return cls, self.struct_value(props)
 
     def buffer(self, ref):
@@ -268,8 +269,7 @@ def to_game(v):
 
 # ----------------------------------------------------------------------------- world lookup
 
-BLOCKS = [r"base\worlds\03_night_city\_compiled\default\blocks\all.streamingblock",
-          r"ep1\worlds\03_night_city\_compiled\default\blocks\all.streamingblock"]
+BLOCKS = [r"base\worlds\03_night_city\_compiled\default\blocks\all.streamingblock"]  # EP1 ships the live copy
 
 
 def navigation_sectors(game):
@@ -314,7 +314,7 @@ def read_sector(game, path, want=None):
     """Decodes a navigation sector. want(tx, ty) -> bool picks tiles (None = all)."""
     f = game.read_cr2w(path)
     out = []
-    for cls, props in f.exports:
+    for cls, props, _tail in f.exports:
         if cls != "worldNavigationTileResource":
             continue
         res = f.struct_value(props)
