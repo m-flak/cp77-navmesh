@@ -21,7 +21,7 @@ import bmesh
 import bpy
 from bpy.props import BoolProperty, FloatProperty, StringProperty
 
-from . import core
+from . import core, ui_author
 
 # ----------------------------------------------------------------------------- building
 
@@ -132,9 +132,13 @@ class CP77NAV_Prefs(bpy.types.AddonPreferences):
     bl_idname = __package__
     game_dir: StringProperty(name="Cyberpunk 2077 folder", subtype="DIR_PATH",
                              description="Game install folder (holds bin and archive)")
+    framework_dir: StringProperty(name="Navmesh framework folder", subtype="DIR_PATH",
+                                  description="Local clone of cyberpunk-navmesh-framework (needs add_offmesh "
+                                              "for links), used to build exported navmesh")
 
     def draw(self, context):
         self.layout.prop(self, "game_dir")
+        self.layout.prop(self, "framework_dir")
 
 
 def _prefs(context):
@@ -339,7 +343,7 @@ class CP77NAV_PT_sidebar(bpy.types.Panel):
         if ob.get("cp77_user_id"):
             _block(lay, "Smart object node", core.describe_u64(int(ob["cp77_user_id"])) + [ob.get("cp77_link", "")],
                    copy=ob["cp77_user_id"])
-        if kind is None:
+        if kind not in ("tile", "links"):
             return
         if context.mode != "EDIT_MESH":
             t = json.loads(ob.get("cp77_tile", "{}"))
@@ -350,7 +354,7 @@ class CP77NAV_PT_sidebar(bpy.types.Panel):
         (draw_face if kind == "tile" else draw_link)(lay, ob)
 
 
-classes = (CP77NAV_Prefs, CP77NAV_OT_import, CP77NAV_OT_copy, CP77NAV_PT_sidebar)
+classes = (CP77NAV_Prefs, CP77NAV_OT_import, CP77NAV_OT_copy, CP77NAV_PT_sidebar) + ui_author.classes
 
 
 def register():

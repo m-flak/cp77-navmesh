@@ -407,6 +407,90 @@ def describe_u64(v):
     return ["dec: %d" % v, "hex: 0x%016X" % v, "file bytes: " + file_bytes(v, 8)]
 
 
+# ----------------------------------------------------------------------------- reference maps
+
+MAP_KEY = "cp77nav"   # PNG tEXt key holding {"x0", "y1", "mpp", "z"}: world x of the left edge,
+                      # world y of the top edge, metres per pixel, suggested plane height
+MAP_AREA_COLOURS = {1: (70, 90, 160), 2: (255, 230, 0), 3: (90, 150, 90), 4: (120, 120, 150),
+                    5: (160, 120, 80), 15: (140, 90, 150), 16: (0, 255, 255)}
+MAP_TYPE2 = (255, 40, 40)
+MAP_BACKGROUND = (18, 18, 22)
+
+
+def write_png(path, width, height, rgb, text=None):
+    import zlib
+    raw = b"".join(b"\0" + bytes(rgb[3 * width * r:3 * width * (r + 1)]) for r in range(height))
+    ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    out = b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    for k, v in (text or {}).items():
+        out += ch(b"tEXt", k.encode("latin-1") + b"\0" + v.encode("latin-1"))
+    out += ch(b"IDAT", zlib.compress(raw, 6)) + ch(b"IEND", b"")
+    with open(path, "wb") as fh:
+        fh.write(out)
+
+
+def read_png_text(path):
+    """tEXt chunks of a PNG as a dict ({} for other files)."""
+    out = {}
+    with open(path, "rb") as fh:
+        data = fh.read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return out
+    p = 8
+    while p + 8 <= len(data):
+        n, t = struct.unpack_from(">I4s", data, p)
+        if t == b"tEXt":
+            k, _, v = data[p + 8:p + 8 + n].partition(b"\0")
+            out[k.decode("latin-1")] = v.decode("latin-1")
+        if t == b"IEND":
+            break
+        p += 12 + n
+    return out
+
+
+def render_map(game, x, y, zmin, zmax, path, half=60.0, px=600, log=print):
+    """Top-down PNG of the game's Human navmesh around (x, y), polys whose centre
+    height is in [zmin, zmax): coloured by area, type 2 in red, lighter = higher.
+    The PNG carries its georeference (MAP_KEY), so the add-on places it exactly."""
+    mpp = 2 * half / px
+    x0, y1 = x - half, y + half
+    img = bytearray(bytes(MAP_BACKGROUND) * px * px)
+    zbuf = [-1e18] * (px * px)
+    n = 0
+    for t in tiles_around(game, x, y, half * 1.42, ("Human",), log=lambda m: None):
+        for p in t["polys"]:
+            if p["type"] == 1:
+                continue
+            pts = [to_game(t["verts"][v]) for v in p["verts"]]
+            if not zmin <= sum(q[2] for q in pts) / 3 < zmax:
+                continue
+            n += 1
+            col = MAP_TYPE2 if p["type"] == 2 else MAP_AREA_COLOURS.get(p["area"], (200, 200, 200))
+            P = [((qx - x0) / mpp, (y1 - qy) / mpp, qz) for qx, qy, qz in pts]
+            (ax, ay, az), (bx, by, bz), (cx, cy, cz) = P
+            d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if d == 0:
+                continue
+            for yy in range(max(0, int(min(ay, by, cy))), min(px - 1, int(max(ay, by, cy)) + 1) + 1):
+                for xx in range(max(0, int(min(ax, bx, cx))), min(px - 1, int(max(ax, bx, cx)) + 1) + 1):
+                    u, v = xx + .5, yy + .5
+                    l1 = ((by - cy) * (u - cx) + (cx - bx) * (v - cy)) / d
+                    l2 = ((cy - ay) * (u - cx) + (ax - cx) * (v - cy)) / d
+                    l3 = 1 - l1 - l2
+                    if l1 < 0 or l2 < 0 or l3 < 0:
+                        continue
+                    z = l1 * az + l2 * bz + l3 * cz
+                    i = yy * px + xx
+                    if z > zbuf[i]:
+                        zbuf[i] = z
+                        k = 0.65 + 0.35 * (z - zmin) / max(1e-3, zmax - zmin)
+                        img[3 * i:3 * i + 3] = bytes(min(255, int(c * k)) for c in col)
+    meta = json.dumps(dict(x0=x0, y1=y1, mpp=mpp, z=zmin))
+    write_png(path, px, px, img, {MAP_KEY: meta})
+    log("map: %d polys, %.2f m per pixel" % (n, mpp))
+    return n
+
+
 def describe_nei(n):
     if n == 0:
         return "wall"

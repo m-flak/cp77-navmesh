@@ -1,0 +1,247 @@
+"""Turns hand-authored navmesh into a mod (no Blender dependency).
+
+Input is in game coordinates (x, y, z; z up), the same as Blender's:
+  tris:  [((x, y, z), (x, y, z), (x, y, z), dict(area, flags, type)), ...]
+  links: [((x, y, z), (x, y, z), dict(area, flags, bidir, rad)), ...]
+
+Triangles are wound the game's way (clockwise seen from above), cut on the
+game's 32.4 m tile grid, built into Detour tiles on a layer of their own, and
+packaged as a navigation sector + ArchiveXL streaming block. The tile and sector
+writing is done by the cyberpunk-navmesh-framework's tools (detour, navmod,
+rdar), loaded from a local clone; links need its add_offmesh().
+"""
+import math
+import os
+import sys
+
+TILE = 32.4
+DEFAULT_SURFACE = dict(area=3, flags=3, type=0)        # the game's ordinary floor
+DEFAULT_LINK = dict(area=10, flags=3, bidir=1, rad=1.0)  # the game's plain door links
+CLIMB = 0.6                                              # Human agent's walkable climb
+
+
+def load_framework(tools_dir):
+    """Imports the framework's detour, navmod and rdar modules from its tools folder."""
+    tools_dir = os.path.abspath(tools_dir)
+    if os.path.basename(tools_dir) != "tools":
+        tools_dir = os.path.join(tools_dir, "tools")
+    if not os.path.isfile(os.path.join(tools_dir, "navmod.py")):
+        raise FileNotFoundError("navmesh framework tools not found in " + tools_dir)
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import detour
+    import navmod
+    import rdar
+    return detour, navmod, rdar
+
+
+# ----------------------------------------------------------------------------- geometry
+
+
+def signed_area(a, b, c):
+    """Twice the signed area in x/y: > 0 counter-clockwise seen from above."""
+    return (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+
+
+def clockwise(a, b, c):
+    return (a, b, c) if signed_area(a, b, c) <= 0 else (a, c, b)
+
+
+def slope_deg(a, b, c):
+    u = [b[k] - a[k] for k in range(3)]
+    v = [c[k] - a[k] for k in range(3)]
+    n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+    ln = math.sqrt(sum(x * x for x in n))
+    return 90.0 if ln == 0 else math.degrees(math.acos(min(1.0, abs(n[2]) / ln)))
+
+
+def _cut(p, q, axis, value):
+    """Where edge p-q crosses axis = value. Computed from the endpoints in a fixed
+    order, so the two triangles sharing an edge get the identical point."""
+    a, b = (p, q) if p <= q else (q, p)
+    t = (value - a[axis]) / (b[axis] - a[axis])
+    r = [a[k] + (b[k] - a[k]) * t for k in range(3)]
+    r[axis] = value
+    return tuple(r)
+
+
+def _clip(poly, axis, value, keep_above):
+    out = []
+    for i, p in enumerate(poly):
+        q = poly[(i + 1) % len(poly)]
+        pin = p[axis] >= value if keep_above else p[axis] <= value
+        qin = q[axis] >= value if keep_above else q[axis] <= value
+        if pin:
+            out.append(p)
+        if pin != qin:
+            out.append(_cut(p, q, axis, value))
+    return out
+
+
+def split_on_grid(tris):
+    """{(tx, ty): [(a, b, c, surface), ...]}: triangles cut at tile borders,
+    clockwise from above."""
+    tiles = {}
+    for a, b, c, surf in tris:
+        xs, ys = (a[0], b[0], c[0]), (a[1], b[1], c[1])
+        for tx in range(math.floor(min(xs) / TILE), math.floor(max(xs) / TILE) + 1):
+            for ty in range(math.floor(min(ys) / TILE), math.floor(max(ys) / TILE) + 1):
+                x0, y0 = tx * TILE, ty * TILE
+                poly = [a, b, c]
+                for axis, value, above in ((0, x0, True), (0, x0 + TILE, False),
+                                           (1, y0, True), (1, y0 + TILE, False)):
+                    poly = _clip(poly, axis, value, above) if poly else poly
+                for i in range(1, len(poly) - 1):
+                    t = clockwise(poly[0], poly[i], poly[i + 1])
+                    if abs(signed_area(*t)) > 1e-6:
+                        tiles.setdefault((tx, ty), []).append(t + (surf,))
+    return tiles
+
+
+def _closest_on_tri_xy(p, a, b, c):
+    """Closest point to p (x/y) on triangle a-b-c, with the triangle's height there."""
+    d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+    if d == 0:
+        return None
+    l1 = ((b[1] - c[1]) * (p[0] - c[0]) + (c[0] - b[0]) * (p[1] - c[1])) / d
+    l2 = ((c[1] - a[1]) * (p[0] - c[0]) + (a[0] - c[0]) * (p[1] - c[1])) / d
+    l3 = 1 - l1 - l2
+    if min(l1, l2, l3) >= 0:
+        return (p[0], p[1], l1 * a[2] + l2 * b[2] + l3 * c[2])
+    best = None
+    for u, v in ((a, b), (b, c), (c, a)):
+        ex, ey = v[0] - u[0], v[1] - u[1]
+        ll = ex * ex + ey * ey
+        t = 0.0 if ll == 0 else max(0.0, min(1.0, ((p[0] - u[0]) * ex + (p[1] - u[1]) * ey) / ll))
+        q = (u[0] + ex * t, u[1] + ey * t, u[2] + (v[2] - u[2]) * t)
+        d2 = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2
+        if best is None or d2 < best[0]:
+            best = (d2, q)
+    return best[1]
+
+
+def lands_on(p, tris, rad=1.0, climb=CLIMB):
+    """Detour's landing test for an off-mesh end: a polygon within rad (x/y) and
+    climb (height) of p. Returns (distance, height difference) or None."""
+    best = None
+    for t in tris:
+        q = _closest_on_tri_xy(p, t[0], t[1], t[2])
+        if q is None:
+            continue
+        dxy = math.hypot(q[0] - p[0], q[1] - p[1])
+        dz = p[2] - q[2]
+        if dxy <= rad and abs(dz) <= climb and (best is None or dxy < best[0]):
+            best = (dxy, dz)
+    return best
+
+
+# ----------------------------------------------------------------------------- build
+
+
+def tile_of(p):
+    return (math.floor(p[0] / TILE), math.floor(p[1] / TILE))
+
+
+def game_tris_lookup(core, game, radius=4.0):
+    """A function p -> the game's own ground triangles near p (core: this package's
+    core module, game: core.Game)."""
+    def lookup(p):
+        out = []
+        for t in core.tiles_around(game, p[0], p[1], radius, ("Human",), log=lambda m: None):
+            for poly in t["polys"]:
+                if poly["type"] != 1:
+                    out.append(tuple(core.to_game(t["verts"][v]) for v in poly["verts"]))
+        return out
+    return lookup
+
+
+def build_mod(tris, links, mod_name, out_dir, framework_dir, layer=1, game_tris=None, log=print):
+    """Builds the mod. game_tris: optional p -> game triangles near p, to check that
+    link ends land on the game's navmesh. Returns a report dict; raises ValueError
+    on blocking problems."""
+    detour, navmod, rdar = load_framework(framework_dir)
+    safe = "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in mod_name.lower()) or "navmesh"
+    mod_dir = "mod\\%s\\navmesh" % safe
+    warnings = []
+
+    steep = sum(1 for a, b, c, _ in tris if slope_deg(a, b, c) > 45.0)
+    if steep:
+        warnings.append("%d triangles are steeper than 45 degrees" % steep)
+    by_tile = split_on_grid(tris)
+    if not by_tile:
+        raise ValueError("no walkable triangles to export")
+
+    tiles = {}
+    for key, ts in sorted(by_tile.items()):
+        t = detour.tile_from_triangles(key[0], key[1], [x[:3] for x in ts], agent=detour.HUMAN, layer=layer)
+        for poly, x in zip(t.polys, ts):
+            poly["area"], poly["flags"], poly["type"] = x[3]["area"], x[3]["flags"], x[3]["type"]
+        tiles[key] = t
+
+    link_report = []
+    if links:
+        if not hasattr(detour, "add_offmesh"):
+            raise ValueError("this navmesh framework has no add_offmesh(): use the offmesh-link-writer branch")
+        for i, (p, q, opt) in enumerate(links):
+            # the start is whichever end is on the authored navmesh (p if both are)
+            if lands_on(p, by_tile.get(tile_of(p), []), opt["rad"]):
+                start, end = p, q
+            elif lands_on(q, by_tile.get(tile_of(q), []), opt["rad"]):
+                start, end = q, p
+            else:
+                raise ValueError("link %d: neither end is within %.1f m of the authored navmesh" % (i, opt["rad"]))
+            sk = tile_of(start)
+            # snap the start onto the nearest authored triangle of its tile
+            best = None
+            for tri in by_tile[sk]:
+                c = _closest_on_tri_xy(start, *tri[:3])
+                if c is not None:
+                    d = math.hypot(c[0] - start[0], c[1] - start[1]) + abs(c[2] - start[2])
+                    if best is None or d < best[0]:
+                        best = (d, c)
+            start = best[1]
+            ref = "$/%s/#navmesh_link_%d" % (safe, i)
+            uid = navmod.node_ref_hash(ref)
+            detour.add_offmesh(tiles[sk], start, end, uid, rad=opt["rad"], area=opt["area"],
+                               flags=opt["flags"], bidir=bool(opt["bidir"]))
+            where = "authored navmesh" if lands_on(end, by_tile.get(tile_of(end), []), opt["rad"]) else None
+            if where is None and game_tris is not None:
+                hit = lands_on(end, game_tris(end), opt["rad"])
+                where = "game navmesh (%.2f m away, %.2f m above)" % hit if hit else None
+            if where is None:
+                msg = "link %d: end %.2f, %.2f, %.2f lands on no navmesh%s" % (
+                    (i,) + tuple(end) + ("" if game_tris else " of ours (game not checked)",))
+                warnings.append(msg)
+                where = "NOTHING"
+            link_report.append(dict(index=i, ref=ref, user_id=uid, start=start, end=end, lands_on=where))
+        for t in tiles.values():
+            if t.offmesh:
+                detour.finish(t)
+
+    sector_path = mod_dir + "\\%s.streamingsector" % safe
+    block_path = mod_dir + "\\%s.streamingblock" % safe
+    resources = navmod.split_resources(tiles, mod_dir + "\\%s_{rx}_{ry}_0.navmesh" % safe)
+    for i, r in enumerate(resources):
+        r["ref"] = "$/%s/#navmesh_node_%d" % (safe, i)
+    sec, centre, _half = navmod.build_sector(safe, resources)
+    blk = navmod.build_block([(sector_path, centre)])
+    files = []
+    for path, f in ((sector_path, sec), (block_path, blk)):
+        data, bufs = f.segments()
+        files.append((path, data, bufs))
+    os.makedirs(out_dir, exist_ok=True)
+    archive = os.path.join(out_dir, safe + ".archive")
+    rdar.write(archive, files)
+    with open(os.path.join(out_dir, safe + ".archive.xl"), "w", newline="\r\n") as fh:
+        fh.write("streaming:\n  blocks:\n    - " + block_path + "\n")
+    for path, f in ((sector_path, sec), (block_path, blk)):
+        p = os.path.join(out_dir, "raw", *path.split("\\"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as fh:
+            fh.write(f.write())
+    report = dict(archive=archive, sector=sector_path, tiles=sorted(tiles), layer=layer,
+                  triangles=sum(len(v) for v in by_tile.values()), source_triangles=len(tris),
+                  links=link_report, warnings=warnings, node=centre)
+    for w in warnings:
+        log("WARNING: " + w)
+    return report

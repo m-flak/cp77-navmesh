@@ -27,6 +27,37 @@ game folder in the add-on's preferences. To import, use File > Import > Cyberpun
 Navmesh. X and Y default to the 3D cursor, because game coordinates and Blender
 coordinates are the same (z-up, metres).
 
+## Drawing your own navmesh
+
+Open the **CP77 Nav** sidebar tab, panel **Navmesh Authoring**:
+
+1. **Reference.** *Render Game Navmesh Map* draws the game's navmesh around the 3D
+   cursor, in a height range you choose, to a PNG and places it as a to-scale plane.
+   The PNG carries its georeference, so it lands exactly. *Add Reference Image* places
+   any other image (a screenshot, a floor plan) by centre, width in metres and
+   rotation. Use Solid shading > Color: Texture to see it. *Show Tile Grid* draws the
+   game's 32.4 m tile borders.
+2. **Draw.** *New Navmesh Floor* adds a plane at the cursor. Knife it, delete faces,
+   extrude and move verts until it covers the walkable floor, kept about 0.3 m in from
+   walls (the agent radius). Faces carry `area` / `flags` / `type`. The default is
+   3 / 3 / 0, the game's ordinary floor, and *Set Surface* changes it. New faces with
+   0 / 0 export as the default.
+3. **Links.** *New Links Object* adds an edge object. Each edge is an off-mesh link,
+   like the game's doors (area 10, flags 3, two-way). One end goes on your floor, the
+   other within 1 m (and 0.6 m in height) of navmesh to join: the street, another
+   floor, another tile.
+4. **Export.** *Export Navmesh Mod* triangulates, fixes the winding, cuts triangles
+   at the tile grid (keeping portals between tiles), builds the tiles on a Detour
+   layer of their own (1 by default, which leaves the game's navmesh alone), checks
+   that each link's end lands on navmesh, and writes `<mod>.archive` +
+   `<mod>.archive.xl` (copy both to `archive\pc\mod`). A report goes to the text
+   block `cp77nav export report`.
+
+Building uses a local clone of
+[cyberpunk-navmesh-framework](https://github.com/alainachrest/cyberpunk-navmesh-framework),
+set in the add-on preferences. Links need its `add_offmesh()`, which is on the
+`offmesh-link-writer` branch until that's merged.
+
 ## Command line
 
 ```
