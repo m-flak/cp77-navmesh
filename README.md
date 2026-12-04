@@ -33,7 +33,7 @@ Requires Blender 4.2 or later (tested on 5.3), on Windows.
    - **Game folder:** the Cyberpunk 2077 install, the folder that holds `bin` and
      `archive`. Importing and the link check read from it.
    - **Navmesh framework folder:** a local clone of
-     [cyberpunk-navmesh-framework](https://github.com/alainachrest/cyberpunk-navmesh-framework).
+     _cyberpunk-navmesh-framework_ - **[Use my fork with off link writer](https://github.com/m-flak/cyberpunk-navmesh-framework/tree/offmesh-link-writer)**
      Export builds with it. Links need its `offmesh-link-writer` branch until that's
      merged.
 
@@ -93,7 +93,7 @@ Open the **CP77 Nav** sidebar tab, panel **Navmesh Authoring**:
    one .blend and one mod.
 
 Building uses a local clone of
-[cyberpunk-navmesh-framework](https://github.com/alainachrest/cyberpunk-navmesh-framework),
+_cyberpunk-navmesh-framework_, **[Use my fork with off link writer](https://github.com/m-flak/cyberpunk-navmesh-framework/tree/offmesh-link-writer)**, 
 set in the add-on preferences. Links need its `add_offmesh()`, which is on the
 `offmesh-link-writer` branch until that's merged.
 
