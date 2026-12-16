@@ -135,7 +135,74 @@ def lands_on(p, tris, rad=1.0, climb=CLIMB):
     return best
 
 
+def open_edges(t, tol=0.01, near=0.05):
+    """Problems in a built tile's wall edges (edges with no neighbour and no portal),
+    which NPCs treat as walls: (t_junctions, near_seams), each a list of game points.
+    t_junction: a vertex lying inside a wall edge (an edge split on one side only,
+    e.g. by a knife or boolean cut). near_seam: two wall edges with their ends within
+    `near` m of each other but not merged (Merge by Distance fixes it)."""
+    v = t.verts                                   # Detour order: x, height, y
+    walls = []
+    for p in t.polys:
+        if p["type"] == 1:
+            continue
+        vs = p["verts"]
+        for j in range(len(vs)):
+            if p["neis"][j] == 0:
+                walls.append((vs[j], vs[(j + 1) % len(vs)]))
+    cell = 1.0
+    grid = {}
+    for i, (x, _h, y) in enumerate(v):
+        grid.setdefault((math.floor(x / cell), math.floor(y / cell)), []).append(i)
+
+    def near_verts(x, y):
+        cx, cy = math.floor(x / cell), math.floor(y / cell)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                yield from grid.get((cx + dx, cy + dy), ())
+
+    tj, seams = [], []
+    ends = {}
+    for a, b in walls:
+        ends.setdefault(a, []).append((a, b))
+        ends.setdefault(b, []).append((a, b))
+    for a, b in walls:
+        pa, pb = v[a], v[b]
+        d = [pb[k] - pa[k] for k in range(3)]
+        ll = sum(x * x for x in d)
+        if ll == 0:
+            continue
+        cand = set()
+        steps = max(1, int(math.sqrt(ll) / cell) + 1)
+        for s_ in range(steps + 1):
+            f = s_ / steps
+            cand.update(near_verts(pa[0] + d[0] * f, pa[2] + d[2] * f))
+        for c in cand:
+            if c in (a, b):
+                continue
+            pc = v[c]
+            tt = sum((pc[k] - pa[k]) * d[k] for k in range(3)) / ll
+            if not 0.001 < tt < 0.999:
+                continue
+            q = [pa[k] + d[k] * tt for k in range(3)]
+            if math.dist(q, pc) < tol:
+                tj.append((pc[0], pc[2], pc[1]))
+        # a wall edge running back along this one, ends close but not shared
+        for c in near_verts(pa[0], pa[2]):
+            if c == a or c not in ends or math.dist(v[c], pa) > near:
+                continue
+            for e in ends[c]:
+                o = e[1] if e[0] == c else e[0]
+                if o != b and math.dist(v[o], pb) <= near:
+                    seams.append((pa[0], pa[2], pa[1]))
+    return sorted(set(tj)), sorted(set(seams))
+
+
 # ----------------------------------------------------------------------------- build
+
+
+def _pts(ps, n=3):
+    return "; ".join("%.2f, %.2f, %.2f" % p for p in ps[:n]) + (" ..." if len(ps) > n else "")
 
 
 def tile_of(p):
@@ -184,6 +251,13 @@ def build_mod(tris, links, mod_name, out_dir, framework_dir, layer=1, game_tris=
         for poly, x in zip(t.polys, ts):
             poly["area"], poly["flags"], poly["type"] = x[3]["area"], x[3]["flags"], x[3]["type"]
         tiles[key] = t
+        tj, seams = open_edges(t)
+        if tj:
+            warnings.append("tile %s: %d T-junction(s) (a vertex inside another face's edge: NPCs see "
+                            "an invisible wall there), e.g. at %s" % (key, len(tj), _pts(tj)))
+        if seams:
+            warnings.append("tile %s: %d unmerged seam(s) (edges within 5 cm but not joined: "
+                            "Merge by Distance), e.g. at %s" % (key, len(seams), _pts(seams)))
 
     link_report = []
     if links:
@@ -220,6 +294,11 @@ def build_mod(tris, links, mod_name, out_dir, framework_dir, layer=1, game_tris=
                     (i,) + tuple(end) + ("" if game_tris else " of ours (game not checked)",))
                 warnings.append(msg)
                 where = "NOTHING"
+            # the game also lists a link's params in the tile its end lands in (when that
+            # tile is another of ours), as shipped tiles do for links crossing a tile edge
+            ek = tile_of(end)
+            if ek != sk and ek in tiles:
+                tiles[ek].offmesh_params.append(dict(tiles[sk].offmesh_params[-1]))
             link_report.append(dict(index=i, ref=ref, user_id=uid, start=start, end=end, lands_on=where))
         for t in tiles.values():
             if t.offmesh:

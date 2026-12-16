@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "cp77_navmesh"
-version = "0.1.0"
+version = "0.1.1"
 name = "Cyberpunk 2077 Navmesh Import"
 tagline = "Imports game navmesh tiles and off-mesh links with raw flags"
 maintainer = "Matthew Kehrer"
