@@ -17,13 +17,18 @@ import sys
 TILE = 32.4
 DEFAULT_SURFACE = dict(area=3, flags=3, type=0)        # the game's ordinary floor
 DEFAULT_LINK = dict(area=10, flags=3, bidir=1, rad=1.0)  # the game's plain door links
-# Plain links store no worldOffMeshConnectionType, only an area and flags. These are the
-# plain links the game ships. Ladder, Jump and Elevator links need a smart object, which
-# the framework doesn't write, so they aren't here.
+# Every area number seen on the game's links. A plain link stores no
+# worldOffMeshConnectionType, only an area and flags. The game's own ladder, jump and
+# elevator links nearly always have a smart object too, which the framework doesn't
+# write, so here they are for experiments. All use flags 3, so only the area changes
+# between tests (the game mostly gives ladders and jumps flags 0, elevators 2).
 # (key, label, description, area, flags)
 LINK_KINDS = (
     ("DOOR", "Door (10)", "The game's plain door link", 10, 3),
     ("FLOOR", "Floor (3)", "Joins navmesh islands. Area 3 for this is a guess: it's the ordinary floor's area", 3, 3),
+    ("LADDER", "Ladder (11)", "Experiment: exported without the smart object the game's ladders have", 11, 3),
+    ("JUMP", "Jump (12)", "Experiment: exported without the smart object the game's jumps have", 12, 3),
+    ("ELEVATOR", "Elevator (14)", "Experiment: exported without the smart object the game's elevators have", 14, 3),
     ("AREA_16", "Unknown (16)", "The game has a few of these; meaning unknown", 16, 3),
     ("AREA_17", "Unknown (17)", "The game has a few of these; meaning unknown", 17, 3),
 )

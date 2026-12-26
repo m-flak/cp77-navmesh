@@ -77,8 +77,11 @@ Open the **CP77 Nav** sidebar tab, panel **Navmesh Authoring**:
    like the game's doors (area 10, flags 3, two-way). One end goes on your floor, the
    other within 1 m (and 0.6 m in height) of navmesh to join: the street, another
    floor, another tile. In Edit Mode, select links and pick their **Link Type (Area #)**
-   in the panel: Door (10, the default), Floor (3), Unknown (16) or Unknown (17). Floor is meant
-   for joining navmesh islands; its area number is a guess, not tested in game yet.
+   in the panel: Door (10, the default), Floor (3), Ladder (11), Jump (12), Elevator (14),
+   Unknown (16) or Unknown (17). These are all the area numbers seen on the game's links.
+   Ladder, Jump and Elevator export without the smart object the game gives them, so treat
+   them as experiments. Floor is meant for joining navmesh islands; its area number is a
+   guess, not tested in game yet.
 4. **Export.** *Export Navmesh Mod* triangulates, fixes the winding, cuts triangles
    at the tile grid (keeping portals between tiles), builds the tiles on a Detour
    layer of their own (1 by default, which leaves the game's navmesh alone), checks
