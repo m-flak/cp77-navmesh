@@ -76,7 +76,9 @@ Open the **CP77 Nav** sidebar tab, panel **Navmesh Authoring**:
 3. **Links.** *New Links Object* adds an edge object. Each edge is an off-mesh link,
    like the game's doors (area 10, flags 3, two-way). One end goes on your floor, the
    other within 1 m (and 0.6 m in height) of navmesh to join: the street, another
-   floor, another tile.
+   floor, another tile. In Edit Mode, select links and pick their **Link type** in the
+   panel: Door (area 10, the default), Floor (area 3), Area 16 or Area 17. Floor is meant
+   for joining navmesh islands; its area number is a guess, not tested in game yet.
 4. **Export.** *Export Navmesh Mod* triangulates, fixes the winding, cuts triangles
    at the tile grid (keeping portals between tiles), builds the tiles on a Detour
    layer of their own (1 by default, which leaves the game's navmesh alone), checks

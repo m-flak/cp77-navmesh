@@ -6,7 +6,7 @@ import tempfile
 
 import bmesh
 import bpy
-from bpy.props import BoolProperty, FloatProperty, IntProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 
 from . import authoring, core
@@ -228,6 +228,40 @@ class CP77NAV_OT_set_surface(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class CP77NAV_OT_set_link(bpy.types.Operator):
+    bl_idname = "cp77nav.set_link"
+    bl_label = "Set Link Type"
+    bl_description = "Set the type of the selected links"
+    bl_options = {"REGISTER", "UNDO"}
+    kind: EnumProperty(name="Type", items=[k[:3] for k in authoring.LINK_KINDS])
+
+    @classmethod
+    def poll(cls, context):
+        ob = context.edit_object
+        return ob is not None and ob.get("cp77_kind") == LINKS
+
+    def execute(self, context):
+        ob = context.edit_object
+        _, label, _, area, flags = next(k for k in authoring.LINK_KINDS if k[0] == self.kind)
+        bm = bmesh.from_edit_mesh(ob.data)
+        # make every layer before reading any: adding one invalidates the others
+        for k in ("area", "flags", "bidir"):
+            if bm.edges.layers.int.get(k) is None:
+                bm.edges.layers.int.new(k)
+        la, lf, lb = (bm.edges.layers.int[k] for k in ("area", "flags", "bidir"))
+        sel = [e for e in bm.edges if e.select]
+        if not sel:
+            self.report({"WARNING"}, "Select at least one link (edge)")
+            return {"CANCELLED"}
+        for e in sel:
+            if e[la] == 0:   # never set: it exports as the default, so keep the default's direction
+                e[lb] = authoring.DEFAULT_LINK["bidir"]
+            e[la], e[lf] = area, flags
+        bmesh.update_edit_mesh(ob.data)
+        self.report({"INFO"}, "%d link(s): %s (area %d, flags %d)" % (len(sel), label, area, flags))
+        return {"FINISHED"}
+
+
 class CP77NAV_OT_tile_grid(bpy.types.Operator):
     bl_idname = "cp77nav.tile_grid"
     bl_label = "Show Tile Grid"
@@ -407,7 +441,15 @@ class CP77NAV_PT_author(bpy.types.Panel):
         col.separator()
         col.operator(CP77NAV_OT_export.bl_idname, icon="EXPORT")
         ob = context.edit_object
-        if ob is None or ob.get("cp77_kind") != AUTHOR:
+        if ob is None:
+            ob = context.active_object
+            if ob is not None and ob.get("cp77_kind") == LINKS:
+                lay.box().label(text="Edit Mode: select links to set their type")
+            return
+        if ob.get("cp77_kind") == LINKS:
+            self.draw_links(lay.box(), ob)
+            return
+        if ob.get("cp77_kind") != AUTHOR:
             return
         bm = bmesh.from_edit_mesh(ob.data)
         f = bm.faces.active if bm.faces.active and bm.faces.active.select else next((f for f in bm.faces if f.select), None)
@@ -424,6 +466,25 @@ class CP77NAV_PT_author(bpy.types.Panel):
         op.area, op.flags, op.type = 3, 3, 0
         box.operator(CP77NAV_OT_set_surface.bl_idname, text="Set selected...").ask = True
 
+    def draw_links(self, box, ob):
+        bm = bmesh.from_edit_mesh(ob.data)
+        la, lf = bm.edges.layers.int.get("area"), bm.edges.layers.int.get("flags")
+        vals = {(e[la] if la is not None else 0, e[lf] if lf is not None else 0) for e in bm.edges if e.select}
+        if not vals:
+            box.label(text="Select links (edges) to see / set their type")
+            return
+        kinds = {authoring.link_kind(*v) for v in vals}
+        kind = kinds.pop() if len(kinds) == 1 else None
+        if kind:
+            text = kind[1]
+        elif len(vals) == 1:
+            text = "Other (area %d, flags %d)" % next(iter(vals))
+        else:
+            text = "Mixed"
+        row = box.row()
+        row.label(text="Link type")
+        row.operator_menu_enum(CP77NAV_OT_set_link.bl_idname, "kind", text=text)
+
 
 classes = (CP77NAV_OT_reference_image, CP77NAV_OT_render_reference, CP77NAV_OT_new_navmesh, CP77NAV_OT_new_links,
-           CP77NAV_OT_set_surface, CP77NAV_OT_tile_grid, CP77NAV_OT_export, CP77NAV_PT_author)
+           CP77NAV_OT_set_surface, CP77NAV_OT_set_link, CP77NAV_OT_tile_grid, CP77NAV_OT_export, CP77NAV_PT_author)

@@ -17,7 +17,25 @@ import sys
 TILE = 32.4
 DEFAULT_SURFACE = dict(area=3, flags=3, type=0)        # the game's ordinary floor
 DEFAULT_LINK = dict(area=10, flags=3, bidir=1, rad=1.0)  # the game's plain door links
+# Plain links store no worldOffMeshConnectionType, only an area and flags. These are the
+# plain links the game ships. Ladder, Jump and Elevator links need a smart object, which
+# the framework doesn't write, so they aren't here.
+# (key, label, description, area, flags)
+LINK_KINDS = (
+    ("DOOR", "Door", "The game's plain door link", 10, 3),
+    ("FLOOR", "Floor", "Joins navmesh islands. Area 3 for this is a guess: it's the ordinary floor's area", 3, 3),
+    ("AREA_16", "Area 16", "The game has a few of these; meaning unknown", 16, 3),
+    ("AREA_17", "Area 17", "The game has a few of these; meaning unknown", 17, 3),
+)
 CLIMB = 0.6                                              # Human agent's walkable climb
+
+
+def link_kind(area, flags):
+    """The LINK_KINDS entry with this area and flags, or None. Area 0 is an edge
+    nobody has set (one just drawn), which exports as the default door link."""
+    if area == 0:
+        area, flags = DEFAULT_LINK["area"], DEFAULT_LINK["flags"]
+    return next((k for k in LINK_KINDS if k[3:] == (area, flags)), None)
 
 
 def load_framework(tools_dir):
