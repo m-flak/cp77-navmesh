@@ -230,8 +230,8 @@ class CP77NAV_OT_set_surface(bpy.types.Operator):
 
 class CP77NAV_OT_set_link(bpy.types.Operator):
     bl_idname = "cp77nav.set_link"
-    bl_label = "Set Link Type"
-    bl_description = "Set the type of the selected links"
+    bl_label = "Set Link Type (Area #)"
+    bl_description = "Set the type of the selected links: their area number and flags"
     bl_options = {"REGISTER", "UNDO"}
     kind: EnumProperty(name="Type", items=[k[:3] for k in authoring.LINK_KINDS])
 
@@ -258,7 +258,7 @@ class CP77NAV_OT_set_link(bpy.types.Operator):
                 e[lb] = authoring.DEFAULT_LINK["bidir"]
             e[la], e[lf] = area, flags
         bmesh.update_edit_mesh(ob.data)
-        self.report({"INFO"}, "%d link(s): %s (area %d, flags %d)" % (len(sel), label, area, flags))
+        self.report({"INFO"}, "%d link(s): %s, flags %d" % (len(sel), label, flags))
         return {"FINISHED"}
 
 
@@ -481,9 +481,8 @@ class CP77NAV_PT_author(bpy.types.Panel):
             text = "Other (area %d, flags %d)" % next(iter(vals))
         else:
             text = "Mixed"
-        row = box.row()
-        row.label(text="Link type")
-        row.operator_menu_enum(CP77NAV_OT_set_link.bl_idname, "kind", text=text)
+        box.label(text="Link Type (Area #)")
+        box.operator_menu_enum(CP77NAV_OT_set_link.bl_idname, "kind", text=text)
 
 
 classes = (CP77NAV_OT_reference_image, CP77NAV_OT_render_reference, CP77NAV_OT_new_navmesh, CP77NAV_OT_new_links,

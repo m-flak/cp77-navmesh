@@ -22,10 +22,10 @@ DEFAULT_LINK = dict(area=10, flags=3, bidir=1, rad=1.0)  # the game's plain door
 # the framework doesn't write, so they aren't here.
 # (key, label, description, area, flags)
 LINK_KINDS = (
-    ("DOOR", "Door", "The game's plain door link", 10, 3),
-    ("FLOOR", "Floor", "Joins navmesh islands. Area 3 for this is a guess: it's the ordinary floor's area", 3, 3),
-    ("AREA_16", "Area 16", "The game has a few of these; meaning unknown", 16, 3),
-    ("AREA_17", "Area 17", "The game has a few of these; meaning unknown", 17, 3),
+    ("DOOR", "Door (10)", "The game's plain door link", 10, 3),
+    ("FLOOR", "Floor (3)", "Joins navmesh islands. Area 3 for this is a guess: it's the ordinary floor's area", 3, 3),
+    ("AREA_16", "Unknown (16)", "The game has a few of these; meaning unknown", 16, 3),
+    ("AREA_17", "Unknown (17)", "The game has a few of these; meaning unknown", 17, 3),
 )
 CLIMB = 0.6                                              # Human agent's walkable climb
 
