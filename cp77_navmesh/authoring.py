@@ -287,11 +287,15 @@ def build_mod(tris, links, mod_name, out_dir, framework_dir, layer=1, game_tris=
         if not hasattr(detour, "add_offmesh"):
             raise ValueError("this navmesh framework has no add_offmesh(): use the offmesh-link-writer branch")
         for i, (p, q, opt) in enumerate(links):
-            # the start is whichever end is on the authored navmesh (p if both are)
-            if lands_on(p, by_tile.get(tile_of(p), []), opt["rad"]):
-                start, end = p, q
-            elif lands_on(q, by_tile.get(tile_of(q), []), opt["rad"]):
-                start, end = q, p
+            # the start is whichever end is nearer the authored navmesh (p if equal): next to
+            # a small floor, the game's end can be within rad of it too
+            on_p = lands_on(p, by_tile.get(tile_of(p), []), opt["rad"])
+            on_q = lands_on(q, by_tile.get(tile_of(q), []), opt["rad"])
+            near = lambda hit: (hit[0], abs(hit[1]))
+            if on_p and (not on_q or near(on_p) <= near(on_q)):
+                start, end, on_end = p, q, on_q
+            elif on_q:
+                start, end, on_end = q, p, on_p
             else:
                 raise ValueError("link %d: neither end is within %.1f m of the authored navmesh" % (i, opt["rad"]))
             sk = tile_of(start)
@@ -308,10 +312,11 @@ def build_mod(tris, links, mod_name, out_dir, framework_dir, layer=1, game_tris=
             uid = navmod.node_ref_hash(ref)
             detour.add_offmesh(tiles[sk], start, end, uid, rad=opt["rad"], area=opt["area"],
                                flags=opt["flags"], bidir=bool(opt["bidir"]))
-            where = "authored navmesh" if lands_on(end, by_tile.get(tile_of(end), []), opt["rad"]) else None
-            if where is None and game_tris is not None:
+            where = "authored navmesh" if on_end else None
+            if game_tris is not None and (on_end is None or on_end[0] > 0.0):
                 hit = lands_on(end, game_tris(end), opt["rad"])
-                where = "game navmesh (%.2f m away, %.2f m above)" % hit if hit else None
+                if hit and (on_end is None or near(hit) < near(on_end)):
+                    where = "game navmesh (%.2f m away, %.2f m above)" % hit
             if where is None:
                 msg = "link %d: end %.2f, %.2f, %.2f lands on no navmesh%s" % (
                     (i,) + tuple(end) + ("" if game_tris else " of ours (game not checked)",))
